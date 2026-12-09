@@ -1,5 +1,5 @@
 # FROM ghcr.io/gethomepage/homepage:latest
-FROM docker.io/node:22-alpine
+FROM docker.io/node:24-alpine
 
 # install general dependencies
 RUN apk add --no-cache git libc6-compat su-exec
