@@ -17,12 +17,12 @@
         # metric: fs:/mnt/storage
         metric: memory
         chart: true
-  - enp6s18:
+  - ens18:
       widget:
         type: glances
         version: 5
         url: http://192.168.1.102:61208
-        metric: network:enp6s18
+        metric: network:ens18
         chart: true
   - /mnt/storage:
       widget:
