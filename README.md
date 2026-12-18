@@ -18,18 +18,19 @@ I figured I'd publish this as a good starting point for anyone who wants to run 
 
 I also run [pihole](https://pi-hole.net/) (DNS level adblocking) and [unbound](https://www.nlnetlabs.nl/projects/unbound/about/) (validating, recursive, caching DNS resolver) but have moved those to a raspberry pi, config [here](https://github.com/petalas/rpi).
 
-## Pirate Face rescue worker
+## Pirate Face rescue workers
 
-`pirateface` runs `pf work` continuously through qBittorrent's WireGuard tunnel. It checks for `wg0` as the only IPv4 default route at startup and relies on qBittorrent's VPN firewall while running. Each job can stream up to 100 GiB at 20 MB/s. The worker saves checkpoints in `./config/pirateface` and submits torrent listings under your account.
+`pirateface` and `pirateface-2` run `pf work` as `nas-1` and `nas-2` through qBittorrent's WireGuard tunnel. Each checks for `wg0` as the only IPv4 default route at startup and relies on qBittorrent's VPN firewall while running. Keep the names distinct so each worker has its own lease and checkpoints in `./config/pirateface`.
 
-Set `PIRATEFACE_KEY` in `.env` to the [Community torrent key](https://pirateface.co/settings). On first setup, create the checkpoint directory as UID 1000. With qBittorrent already healthy, you can manage the worker independently:
+Set `PIRATEFACE_KEY` in `.env` to the [Community torrent key](https://pirateface.co/settings). Both workers submit listings under that account. On first setup, create the checkpoint directory as UID 1000. With qBittorrent already healthy:
 
 ```sh
 mkdir -p -m 700 ./config/pirateface
-docker compose up -d --build --no-deps pirateface
-docker compose logs -f pirateface
-docker compose stop pirateface
+docker compose up -d --build --no-deps pirateface pirateface-2
+docker compose logs -f pirateface pirateface-2
 ```
+
+Each worker accepts jobs up to 1000 GiB and defaults to 120 MB/s. To throttle both, set `PIRATEFACE_MAX_DOWNLOAD_RATE=30` in `.env` for 30 MB/s each, then run `docker compose up -d --no-deps pirateface pirateface-2`. Changing the rate recreates the workers. They may need to download unfinished files again.
 
 ## To update all images and restart containers as needed:
 ```

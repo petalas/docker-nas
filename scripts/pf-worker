@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+defaults=(
+    --name=feral-1
+    --max-size=1000
+    --max-download-rate=20
+    --hashing-threads=2
+    --connections=2
+)
+
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+    cat <<EOF
+Usage: ${0##*/} [pf work options]
+Defaults: ${defaults[*]}
+
+Sizes are in GiB and download rates in MB/s. Connections are per file.
+Use a distinct name for each concurrent worker. Add --once to try one job.
+
+Example: ${0##*/} --name feral-2 --max-size 50 --max-download-rate 80 --once
+EOF
+    exit 0
+fi
+
+# pf work uses the last value for each option and prompts for the key if needed.
+exec uvx --python 3.13 --from pirateface==0.3.6 pf work "${defaults[@]}" "$@"

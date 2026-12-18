@@ -24,6 +24,34 @@ x-common: &common
   security_opt:
     - no-new-privileges:true
 
+x-pf-worker: &pf-worker
+  build:
+    context: ./dockerfiles
+    dockerfile: ./pirateface
+  network_mode: service:qbittorrent
+  depends_on:
+    qbittorrent:
+      condition: service_healthy
+      restart: true
+  restart: unless-stopped
+  stop_signal: SIGINT
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    - /tmp
+  mem_limit: 4g
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+  environment:
+    PIRATEFACE_KEY: ${PIRATEFACE_KEY:-}
+  volumes:
+    - ./config/pirateface:/config/pirateface
+
 services:
   traefik:
     image: traefik:latest
@@ -427,43 +455,26 @@ services:
       - homepage.widget.refreshInterval=1000
 
   pirateface:
-    build:
-      context: ./dockerfiles
-      dockerfile: ./pirateface
+    <<: *pf-worker
     container_name: pirateface
-    network_mode: service:qbittorrent
-    depends_on:
-      qbittorrent:
-        condition: service_healthy
-        restart: true
-    restart: unless-stopped
-    stop_signal: SIGINT
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
-    mem_limit: 2g
-    logging:
-      options:
-        max-size: "10m"
-        max-file: "3"
-    environment:
-      PIRATEFACE_KEY: ${PIRATEFACE_KEY:-}
-    volumes:
-      - ./config/pirateface:/config/pirateface
     command:
       - --yes
-      - --name
-      - nas-1
-      - --max-size
-      - "100"
-      - --max-download-rate
-      - "20"
-      - --hashing-threads
-      - "2"
+      - --name=nas-1
+      - --max-size=100
+      - --max-download-rate=${PIRATEFACE_MAX_DOWNLOAD_RATE:-120}
+      - --hashing-threads=4
+      - --connections=4
+
+  pirateface-2:
+    <<: *pf-worker
+    container_name: pirateface-2
+    command:
+      - --yes
+      - --name=nas-2
+      - --max-size=100
+      - --max-download-rate=${PIRATEFACE_MAX_DOWNLOAD_RATE:-120}
+      - --hashing-threads=4
+      - --connections=4
 
   qui:
     image: ghcr.io/autobrr/qui:latest
