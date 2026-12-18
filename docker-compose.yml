@@ -426,6 +426,45 @@ services:
       - homepage.widget.password=${QBIT_PASS}
       - homepage.widget.refreshInterval=1000
 
+  pirateface:
+    build:
+      context: ./dockerfiles
+      dockerfile: ./pirateface
+    container_name: pirateface
+    network_mode: service:qbittorrent
+    depends_on:
+      qbittorrent:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+    stop_signal: SIGINT
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 2g
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      PIRATEFACE_KEY: ${PIRATEFACE_KEY:-}
+    volumes:
+      - ./config/pirateface:/config/pirateface
+    command:
+      - --yes
+      - --name
+      - nas-1
+      - --max-size
+      - "100"
+      - --max-download-rate
+      - "20"
+      - --hashing-threads
+      - "2"
+
   qui:
     image: ghcr.io/autobrr/qui:latest
     container_name: qui

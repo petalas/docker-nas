@@ -1,0 +1,8 @@
+FROM python:3.13-slim-trixie
+
+RUN pip install --no-cache-dir --only-binary=:all: pirateface==0.3.6
+
+ENV XDG_CONFIG_HOME=/config HOME=/tmp PYTHONUNBUFFERED=1
+COPY --chmod=755 pirateface-entrypoint.sh /usr/local/bin/pirateface-entrypoint
+USER 1000:1000
+ENTRYPOINT ["pirateface-entrypoint"]

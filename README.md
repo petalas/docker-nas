@@ -18,6 +18,18 @@ I figured I'd publish this as a good starting point for anyone who wants to run 
 
 I also run [pihole](https://pi-hole.net/) (DNS level adblocking) and [unbound](https://www.nlnetlabs.nl/projects/unbound/about/) (validating, recursive, caching DNS resolver) but have moved those to a raspberry pi, config [here](https://github.com/petalas/rpi).
 
+## Pirate Face rescue worker
+
+`pirateface` runs `pf work` continuously through qBittorrent's WireGuard tunnel. It checks for `wg0` as the only IPv4 default route at startup and relies on qBittorrent's VPN firewall while running. Each job can stream up to 100 GiB at 20 MB/s. The worker saves checkpoints in `./config/pirateface` and submits torrent listings under your account.
+
+Set `PIRATEFACE_KEY` in `.env` to the [Community torrent key](https://pirateface.co/settings). On first setup, create the checkpoint directory as UID 1000. With qBittorrent already healthy, you can manage the worker independently:
+
+```sh
+mkdir -p -m 700 ./config/pirateface
+docker compose up -d --build --no-deps pirateface
+docker compose logs -f pirateface
+docker compose stop pirateface
+```
 
 ## To update all images and restart containers as needed:
 ```
