@@ -42,7 +42,8 @@ x-pf-worker: &pf-worker
   read_only: true
   tmpfs:
     - /tmp
-  mem_limit: 4g
+  mem_limit: 1g
+  memswap_limit: 1152m
   logging:
     options:
       max-size: "10m"
@@ -54,6 +55,8 @@ x-pf-worker: &pf-worker
 
 services:
   traefik:
+    mem_limit: 256m
+    memswap_limit: 384m
     image: traefik:latest
     container_name: traefik
     restart: unless-stopped
@@ -83,6 +86,8 @@ services:
       - traefik.http.services.traefik.loadbalancer.server.port=443
 
   whoami:
+    mem_limit: 64m
+    memswap_limit: 192m
     image: traefik/whoami
     container_name: whoami
     networks:
@@ -96,6 +101,8 @@ services:
       - traefik.http.services.whoami.loadbalancer.server.port=80
 
   glances:
+    mem_limit: 256m
+    memswap_limit: 384m
     image: nicolargo/glances:latest-full
     container_name: glances
     restart: unless-stopped
@@ -112,6 +119,8 @@ services:
       - traefik.enable=false
 
   uptime-kuma:
+    mem_limit: 512m
+    memswap_limit: 640m
     image: louislam/uptime-kuma:2
     container_name: uptime-kuma
     <<: *common
@@ -132,6 +141,8 @@ services:
       - traefik.http.services.kuma.loadbalancer.server.port=3001
 
   syncthing:
+    mem_limit: 512m
+    memswap_limit: 640m
     image: lscr.io/linuxserver/syncthing:latest
     container_name: syncthing
     hostname: syncthing #optional
@@ -147,6 +158,8 @@ services:
     restart: unless-stopped
 
   code-server:
+    mem_limit: 1536m
+    memswap_limit: 1664m
     image: lscr.io/linuxserver/code-server:latest
     container_name: code-server
     <<: *common
@@ -173,6 +186,8 @@ services:
       - traefik.http.services.code-server.loadbalancer.server.port=8443
 
   homepage:
+    mem_limit: 512m
+    memswap_limit: 640m
     # image: ghcr.io/gethomepage/homepage:latest
     build:
       context: ./dockerfiles
@@ -202,6 +217,8 @@ services:
       - traefik.http.services.homepage.loadbalancer.server.port=3000
 
   plex:
+    mem_limit: 2048m
+    memswap_limit: 2176m
     image: linuxserver/plex
     container_name: plex
     network_mode: host
@@ -231,6 +248,8 @@ services:
       - homepage.widget.key=${PLEX_API_KEY}
 
   audiobookshelf:
+    mem_limit: 512m
+    memswap_limit: 640m
     image: ghcr.io/advplyr/audiobookshelf:latest
     container_name: audiobookshelf
     <<: *common
@@ -258,6 +277,8 @@ services:
       - homepage.widget.key=${AUDIOBOOKSHELF_API_KEY}
 
   sonarr:
+    mem_limit: 1024m
+    memswap_limit: 1152m
     image: lscr.io/linuxserver/sonarr:develop
     container_name: sonarr
     <<: *common
@@ -341,6 +362,8 @@ services:
   #    home:
 
   radarr:
+    mem_limit: 1024m
+    memswap_limit: 1152m
     image: linuxserver/radarr
     container_name: radarr
     <<: *common
@@ -377,6 +400,8 @@ services:
       - homepage.widget.enableQueue=true
 
   sabnzbd:
+    mem_limit: 1536m
+    memswap_limit: 1664m
     image: linuxserver/sabnzbd
     container_name: sabnzbd
     <<: *common
@@ -402,11 +427,15 @@ services:
       - homepage.widget.refreshInterval=1000
 
   qbittorrent:
+    mem_limit: 3072m
+    memswap_limit: 3200m
     image: ghcr.io/hotio/qbittorrent:release-5.3.1
     container_name: qbittorrent
     <<: *common
     environment:
       <<: *env
+      # Remove once Hotio ships libtorrent v2 with arvidn/libtorrent#9373.
+      LIBTORRENT: v1
       MAM_ID: ${MAM_ID}
       VPN_ENABLED: true
       VPN_CONF: wg0
@@ -477,6 +506,8 @@ services:
       - --connections=4
 
   qui:
+    mem_limit: 384m
+    memswap_limit: 512m
     image: ghcr.io/autobrr/qui:latest
     container_name: qui
     <<: *common
@@ -486,6 +517,8 @@ services:
       - ./config/qui:/config
 
   lidarr:
+    mem_limit: 1024m
+    memswap_limit: 1152m
     image: linuxserver/lidarr
     container_name: lidarr
     <<: *common
@@ -521,6 +554,8 @@ services:
 
 
   prowlarr:
+    mem_limit: 768m
+    memswap_limit: 896m
     image: linuxserver/prowlarr:develop
     container_name: prowlarr
     <<: *common
@@ -550,6 +585,8 @@ services:
       - homepage.widget.key=${PROWLARR_API_KEY}
 
   iperf3:
+    mem_limit: 128m
+    memswap_limit: 256m
     image: networkstatic/iperf3
     container_name: iperf3
     ports:
@@ -568,6 +605,8 @@ services:
       - traefik.enable=false
 
   netdata:
+    mem_limit: 1024m
+    memswap_limit: 1152m
     image: netdata/netdata
     container_name: netdata
     environment:
@@ -601,6 +640,8 @@ services:
       # - homepage.widget.url=http://192.168.1.102:19999
 
   recyclarr:
+    mem_limit: 384m
+    memswap_limit: 512m
     image: ghcr.io/recyclarr/recyclarr:8
     container_name: recyclarr
     <<: *common
@@ -613,6 +654,8 @@ services:
       - traefik.enable=false
 
   autobrr:
+    mem_limit: 256m
+    memswap_limit: 384m
     image: ghcr.io/autobrr/autobrr:latest
     container_name: autobrr
     <<: *common
@@ -649,6 +692,8 @@ services:
       - homepage.widget.key=${AUTOBRR_API_KEY}
 
   omegabrr:
+    mem_limit: 192m
+    memswap_limit: 320m
     container_name: omegabrr
     image: ghcr.io/autobrr/omegabrr:latest
     <<: *common
@@ -673,6 +718,8 @@ services:
       - traefik.enable=false
 
   cross-seed:
+    mem_limit: 1024m
+    memswap_limit: 1152m
     image: crossseed/cross-seed
     container_name: cross-seed
     <<: *common
@@ -695,6 +742,8 @@ services:
       - traefik.enable=false
 
   qbit_manage:
+    mem_limit: 512m
+    memswap_limit: 640m
     container_name: qbit_manage
     image: bobokun/qbit_manage
     <<: *common
@@ -732,6 +781,8 @@ services:
       - traefik.enable=false
 
   flaresolverr:
+    mem_limit: 1536m
+    memswap_limit: 1664m
     # DockerHub mirror flaresolverr/flaresolverr:latest
     image: ghcr.io/flaresolverr/flaresolverr:latest
     container_name: flaresolverr
@@ -750,6 +801,8 @@ services:
       - traefik.enable=false
 
   filebrowser:
+    mem_limit: 256m
+    memswap_limit: 384m
     image: filebrowser/filebrowser:s6
     container_name: filebrowser
     <<: *common
@@ -761,6 +814,8 @@ services:
       - ./config/filebrowser/settings.json:/config/settings.json
 
   unpackerr:
+    mem_limit: 512m
+    memswap_limit: 640m
     image: golift/unpackerr
     container_name: unpackerr
     <<: *common
@@ -800,6 +855,8 @@ services:
       UN_RADARR_0_DELETE_DELAY: 5m
 
   it-tools:
+    mem_limit: 128m
+    memswap_limit: 256m
     image: corentinth/it-tools:latest
     container_name: it-tools
     <<: *common
@@ -814,6 +871,8 @@ services:
       - traefik.http.services.it-tools.loadbalancer.server.port=80
 
   cloudflared:
+    mem_limit: 192m
+    memswap_limit: 320m
     image: cloudflare/cloudflared:latest
     container_name: cloudflared
     <<: *common

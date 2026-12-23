@@ -1,5 +1,6 @@
 #!/command/with-contenv bash
 
+umask 077
 MAM_COOKIES=/config/mam.cookies
 MAM_LOG=/config/mam-seedbox.log
 MAM_URL=https://t.myanonamouse.net/json/dynamicSeedbox.php
@@ -10,61 +11,84 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "${MAM_LOG}"
 }
 
-# Write updater script that cron will call
-cat > "${MAM_UPDATER}" <<'SCRIPT'
-#!/bin/bash
-MAM_COOKIES=/config/mam.cookies
-MAM_LOG=/config/mam-seedbox.log
-MAM_URL=https://t.myanonamouse.net/json/dynamicSeedbox.php
+fail() {
+  log "$source: $1"
+  echo "[MAM] $1" > /proc/1/fd/2
+  exit 1
+}
 
-response=$(curl -s -w "\n%{http_code}" -c "${MAM_COOKIES}.tmp" -b "${MAM_COOKIES}" "${MAM_URL}" 2>&1)
-http_code=$(echo "${response}" | tail -1)
-body=$(echo "${response}" | sed '$d')
+vpn_up() {
+  ip -o link show wg0 2>/dev/null | grep -qE '[<,]UP[,>]'
+}
 
-if [ "${http_code}" = "200" ]; then
-  mv "${MAM_COOKIES}.tmp" "${MAM_COOKIES}"
-else
-  rm -f "${MAM_COOKIES}.tmp"
+has_cookie() {
+  awk -F '\t' '$6 == "mam_id" && length($7) { found=1 } END { exit !found }' "$1"
+}
+
+update() {
+  exec 9>/config/mam-update.lock || exit 1
+  flock -n 9 || exit 0
+  vpn_up || fail "wg0 is down; skipped seedbox update"
+  tmp=$(mktemp "${MAM_COOKIES}.XXXXXX") || fail "Cannot create temporary cookie jar"
+  trap 'rm -f "$tmp"' EXIT
+  local jar="$MAM_COOKIES" token="" response code body asn ip
+  if [[ -s /config/mam-id ]]; then
+    token=$(< /config/mam-id)
+  elif [[ ! -s $jar ]] || ! has_cookie "$jar"; then
+    token=${MAM_ID:-}
+    [[ -n $token ]] || fail "No saved MAM session or bootstrap token"
+  fi
+  if [[ -n $token ]]; then
+    [[ $token != *[[:space:]]* ]] || fail "Invalid whitespace in MAM token"
+    jar=-
+  fi
+  # Pass bootstrap credentials on stdin, never in curl's process arguments.
+  response=$(printf 't.myanonamouse.net\tFALSE\t/\tTRUE\t0\tmam_id\t%s\n' "$token" |
+    curl -4s --interface wg0 --max-time 30 -w $'\n%{http_code}' \
+      -c "$tmp" -b "$jar" "$MAM_URL") || fail "MAM request failed through wg0"
+  code=${response##*$'\n'}
+  body=${response%$'\n'*}
+  asn=$(jq -r '.ASN | tonumber' <<< "$body" 2>/dev/null) || asn=unknown
+  ip=$(jq -r '.ip | select(test("^[0-9.]+$"))' <<< "$body" 2>/dev/null) || ip=unknown
+  log "$source ($code): ASN=$asn IP=$ip"
+  if jq -e '.msg == "Invalid session - ASN mismatch"' <<< "$body" >/dev/null 2>&1; then
+    fail "ASN mismatch: add VPN IP $ip (AS$asn) to the MAM session's allowed ASNs"
+  fi
+  if [[ $code != 200 ]] || ! jq -e '.Success == true' <<< "$body" >/dev/null 2>&1; then
+    fail "MAM update rejected (HTTP $code, AS$asn); check session, existing jar preserved"
+  fi
+  has_cookie "$tmp" || fail "MAM returned no usable cookie; existing jar preserved"
+  mv -f "$tmp" "$MAM_COOKIES" || fail "Cannot save refreshed MAM cookie"
+  if [[ -n $token && -s /config/mam-id && $(< /config/mam-id) == "$token" ]]; then
+    rm -f /config/mam-id
+  fi
+  log "$source: MAM seedbox update succeeded"
+}
+
+source=${1:-init}
+if [[ $source == cron ]]; then
+  update
+  exit 0
 fi
 
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] cron (${http_code}): ${body}" >> "${MAM_LOG}"
+# Keep the existing cron path, but share the same VPN and cookie handling.
+cat > "$MAM_UPDATER" <<'SCRIPT'
+#!/bin/bash
+exec /etc/cont-init.d/99-mam-seedbox-update cron
 SCRIPT
-chmod +x "${MAM_UPDATER}"
-
-# Install hourly crontab and start crond
+chmod 700 "$MAM_UPDATER"
 echo "0 * * * * ${MAM_UPDATER}" | crontab -
 crond -b -l 8
 log "init: crond started with hourly MAM update"
 
-# Wait for VPN tunnel, then bootstrap cookie jar and update MAM seedbox IP
 (
-  elapsed=0
-  until ip link show wg0 2>/dev/null | grep -q "UP"; do
-    elapsed=$((elapsed + 5))
-    if [ "${elapsed}" -ge "${MAX_VPN_WAIT}" ]; then
-      log "init: wg0 not up after ${MAX_VPN_WAIT}s, giving up"
-      exit 1
+  for ((elapsed=0; elapsed<MAX_VPN_WAIT; elapsed+=5)); do
+    if vpn_up; then
+      sleep 5
+      update
+      exit 0
     fi
     sleep 5
   done
-
-  # wg0 is up but give it a moment to establish routing
-  sleep 5
-
-  vpn_ip=$(curl -s --max-time 10 https://icanhazip.com/)
-  log "init: VPN is up (wg0 UP, IP: ${vpn_ip}), running initial MAM seedbox update"
-
-  # First call bootstraps the cookie jar with the mam_id cookie
-  # Write to a temp file so a failed response doesn't wipe an existing jar
-  response=$(curl -s -w "\n%{http_code}" -c "${MAM_COOKIES}.tmp" -b "mam_id=${MAM_ID}" "${MAM_URL}" 2>&1)
-  http_code=$(echo "${response}" | tail -1)
-  body=$(echo "${response}" | sed '$d')
-  log "init (${http_code}): ${body}"
-
-  if [ "${http_code}" = "200" ]; then
-    mv "${MAM_COOKIES}.tmp" "${MAM_COOKIES}"
-  else
-    rm -f "${MAM_COOKIES}.tmp"
-    log "init: bootstrap failed, keeping existing cookie jar"
-  fi
+  fail "wg0 not up after ${MAX_VPN_WAIT}s"
 ) &
